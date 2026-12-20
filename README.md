@@ -78,7 +78,7 @@ The exported audio is checked for signal, not just presence: `volumedetect` read
 
 The test suite:
 
-- **26 unit tests** over the parts that are pure math: the bezier solver against 1000 samples (worst error under 1e-5), monotonicity, overshoot, channel clamping and interpolation, keyframe add, replace, retime and remove, transform matrix composition, scene resolution across every frame, and frame timing.
+- **34 unit tests** over the parts that are pure math: the bezier solver against 1000 samples (worst error under 1e-5), monotonicity, overshoot, channel clamping and interpolation, keyframe add, replace, retime and remove, transform matrix composition, scene resolution across every frame, frame timing, and the audio gain envelope for fades.
 - **16 end-to-end checks** in headless Chrome against the built app: WebCodecs availability, an MP4 export (frame count, size, resolution), a WebM export, the MediaRecorder fallback, audio import, an Opus audio stream in the file, the WebM duration, a volume check that the audio is not silence, a save to IndexedDB, an edit followed by a load that restores the saved value, undo and redo, keyframe add and undo, image import reaching the canvas (a pixel is sampled), and the imported assets surviving a page reload.
 
 ```bash

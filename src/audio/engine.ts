@@ -50,8 +50,14 @@ export function peaksFor(assetId: string): number[] | null {
   return peaksCache.get(assetId) ?? null
 }
 
-export function scheduleGain(gain: GainNode, clip: AudioClip, fromMs: number, when: number): void {
-  const param = gain.gain
+export interface GainPlan {
+  initial: number
+  rampToLevel: number | null
+  fadeOutStart: number | null
+  end: number | null
+}
+
+export function gainPlan(clip: AudioClip, fromMs: number): GainPlan {
   const start = clip.start
   const end = clip.start + clip.duration
   const fadeIn = Math.max(0, Math.min(clip.fadeIn ?? 0, clip.duration))
@@ -60,17 +66,30 @@ export function scheduleGain(gain: GainNode, clip: AudioClip, fromMs: number, wh
   const level = clip.gain
   const posInClip = position - start
   const initial = fadeIn > 0 ? level * Math.min(1, posInClip / fadeIn) : level
-  param.cancelScheduledValues(when)
-  param.setValueAtTime(initial, when)
-  if (fadeIn > 0 && posInClip < fadeIn) {
-    param.linearRampToValueAtTime(level, when + (fadeIn - posInClip) / 1000)
+  const rampToLevel = fadeIn > 0 && posInClip < fadeIn ? fadeIn - posInClip : null
+  if (fadeOut <= 0) return { initial, rampToLevel, fadeOutStart: null, end: null }
+  const fadeStart = end - fadeOut
+  return {
+    initial,
+    rampToLevel,
+    fadeOutStart: position < fadeStart ? fadeStart - position : null,
+    end: Math.max(0, end - position)
   }
-  if (fadeOut > 0) {
-    const fadeStart = end - fadeOut
-    if (position < fadeStart) {
-      param.setValueAtTime(level, when + (fadeStart - position) / 1000)
-    }
-    param.linearRampToValueAtTime(0, when + Math.max(0, end - position) / 1000)
+}
+
+export function scheduleGain(gain: GainNode, clip: AudioClip, fromMs: number, when: number): void {
+  const param = gain.gain
+  const plan = gainPlan(clip, fromMs)
+  param.cancelScheduledValues(when)
+  param.setValueAtTime(plan.initial, when)
+  if (plan.rampToLevel !== null) {
+    param.linearRampToValueAtTime(clip.gain, when + plan.rampToLevel / 1000)
+  }
+  if (plan.fadeOutStart !== null) {
+    param.setValueAtTime(clip.gain, when + plan.fadeOutStart / 1000)
+  }
+  if (plan.end !== null) {
+    param.linearRampToValueAtTime(0, when + plan.end / 1000)
   }
 }
 
