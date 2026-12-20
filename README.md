@@ -6,6 +6,8 @@ A motion-design editor that runs in a browser tab and exports a real video file.
 
 ![The Motif editor](docs/editor.png)
 
+[![ci](https://github.com/Developer-Parth/motif/actions/workflows/ci.yml/badge.svg)](https://github.com/Developer-Parth/motif/actions/workflows/ci.yml)
+
 A 29 second demo, recorded from the deployed app: [docs/demo.mp4](docs/demo.mp4)
 
 ## What it is
@@ -88,7 +90,9 @@ npm run build
 node scripts/verify.mjs
 ```
 
-`verify.mjs` needs Chrome at `/usr/bin/google-chrome`, or set `CHROME_PATH`. It writes its output files and screenshots to `verify-out/`.
+`verify.mjs` needs Chrome at `/usr/bin/google-chrome`, or set `CHROME_PATH`. It writes its output files and screenshots to `verify-out/`. Point it at a deployment with `BASE_URL=https://motif-zeta-cyan.vercel.app/ node scripts/verify.mjs`.
+
+The screenshots and the demo come from two more scripts: `scripts/screens.mjs` drives the UI and writes `docs/editor.png`, `docs/easing.png`, `docs/export-result.png` and `docs/narrow.png`; `scripts/demo.mjs` records the demo through Chrome's screencast and assembles it with ffmpeg.
 
 ## Run it
 
