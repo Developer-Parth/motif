@@ -8,10 +8,13 @@ const root = path.resolve(import.meta.dirname, '..')
 const outDir = path.join(root, 'verify-out')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', 'dist'], {
-  cwd: root,
-  stdio: 'ignore'
-})
+const baseUrl = process.env.BASE_URL || `http://127.0.0.1:${port}/`
+const server = process.env.BASE_URL
+  ? null
+  : spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', 'dist'], {
+      cwd: root,
+      stdio: 'ignore'
+    })
 
 function check(name, condition, detail) {
   return { name, pass: Boolean(condition), detail }
@@ -32,7 +35,7 @@ async function main() {
     if (message.type() === 'error') errors.push(`console: ${message.text()}`)
   })
   await page.setViewport({ width: 1440, height: 900 })
-  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle0' })
+  await page.goto(baseUrl, { waitUntil: 'networkidle0' })
   await page.evaluate(() => document.fonts.ready)
 
   const checks = []
@@ -230,4 +233,4 @@ main()
     console.error(error)
     process.exitCode = 1
   })
-  .finally(() => server.kill())
+  .finally(() => server && server.kill())
