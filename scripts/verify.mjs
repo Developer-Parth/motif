@@ -55,7 +55,13 @@ async function main() {
 
   const webm = await page.evaluate(() => window.__motif.exportTest({ fps: 30, duration: 1000, format: 'webm', scale: 0.5 }))
   fs.writeFileSync(path.join(outDir, 'motif.webm'), Buffer.from(webm.b64, 'base64'))
-  checks.push(check('webm export produced frames', webm.frames === 30 && webm.bytes > 10000, { frames: webm.frames, bytes: webm.bytes, renderMs: webm.renderMs }))
+  checks.push(
+    check('webm export produced frames plus one duration pad', webm.frames === 31 && webm.bytes > 10000, {
+      frames: webm.frames,
+      bytes: webm.bytes,
+      renderMs: webm.renderMs
+    })
+  )
   delete mp4.b64
   delete webm.b64
 
@@ -141,6 +147,18 @@ async function main() {
       audioIncluded: withAudio.audioIncluded
     })
   )
+  const durationProbe = JSON.parse(
+    execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'json', audioPath], { encoding: 'utf8' })
+  )
+  const webmDuration = Number(durationProbe.format.duration)
+  checks.push(
+    check('webm duration matches the sequence', Math.abs(webmDuration - 4) < 0.05, {
+      webmDuration,
+      expected: 4,
+      frames: withAudio.frames
+    })
+  )
+
   const volume = spawnSync('ffmpeg', ['-v', 'info', '-i', audioPath, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' })
   const meanMatch = /mean_volume:\s*(-?[0-9.]+) dB/.exec(volume.stderr || '')
   const meanVolume = meanMatch ? Number(meanMatch[1]) : null

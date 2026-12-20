@@ -435,6 +435,22 @@ function Waveform({ clip, width }: { clip: AudioClip; width: number }) {
       const height = Math.max(1, peak * 20)
       ctx.fillRect(i, 11 - height / 2, 1, height)
     }
-  }, [clip.assetId, clip.offset, clip.duration, clip.sourceDuration, width])
+    const fadeInWidth = clip.fadeIn > 0 ? Math.min(width, (clip.fadeIn / clip.duration) * width) : 0
+    const fadeOutWidth = clip.fadeOut > 0 ? Math.min(width, (clip.fadeOut / clip.duration) * width) : 0
+    ctx.strokeStyle = 'rgba(255, 106, 61, 0.75)'
+    ctx.lineWidth = 1
+    if (fadeInWidth > 0) {
+      ctx.beginPath()
+      ctx.moveTo(0, 21)
+      ctx.lineTo(fadeInWidth, 1)
+      ctx.stroke()
+    }
+    if (fadeOutWidth > 0) {
+      ctx.beginPath()
+      ctx.moveTo(width - fadeOutWidth, 1)
+      ctx.lineTo(width, 21)
+      ctx.stroke()
+    }
+  }, [clip.assetId, clip.offset, clip.duration, clip.sourceDuration, clip.fadeIn, clip.fadeOut, width])
   return <canvas ref={ref} className="wave" style={{ width, height: 22 }} />
 }

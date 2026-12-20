@@ -172,10 +172,30 @@ export function Inspector() {
                 />
               </label>
               <label className="mini-field">
-                <span className="mini-label">Out point</span>
-                <span className="color-value" style={{ paddingTop: 4 }}>
-                  {((audioClip.start + audioClip.duration) / 1000).toFixed(2)}s
-                </span>
+                <span className="mini-label">Fade in (ms)</span>
+                <input
+                  className="field-input"
+                  defaultValue={Math.round(audioClip.fadeIn ?? 0)}
+                  key={`af${audioClip.id}${audioClip.fadeIn}`}
+                  onBlur={(event) =>
+                    updateAudioClip(audioClip.id, {
+                      fadeIn: Math.max(0, Math.min(audioClip.duration, Number(event.target.value) || 0))
+                    })
+                  }
+                />
+              </label>
+              <label className="mini-field">
+                <span className="mini-label">Fade out (ms)</span>
+                <input
+                  className="field-input"
+                  defaultValue={Math.round(audioClip.fadeOut ?? 0)}
+                  key={`afo${audioClip.id}${audioClip.fadeOut}`}
+                  onBlur={(event) =>
+                    updateAudioClip(audioClip.id, {
+                      fadeOut: Math.max(0, Math.min(audioClip.duration, Number(event.target.value) || 0))
+                    })
+                  }
+                />
               </label>
             </div>
           </div>
@@ -196,7 +216,7 @@ export function Inspector() {
               <span className="color-value">{audioClip.gain.toFixed(2)}</span>
             </div>
             <p className="note" style={{ marginTop: 8 }}>
-              Gain is applied in the preview and baked into the exported mix.
+              Gain and fades are applied in the preview and baked into the exported mix.
             </p>
           </div>
           <div className="section">

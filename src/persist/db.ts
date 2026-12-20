@@ -71,7 +71,11 @@ export async function listProjects(): Promise<ProjectSummary[]> {
 export function normalizeProject(project: Project): Project {
   return {
     ...project,
-    audio: project.audio ?? [],
+    audio: (project.audio ?? []).map((clip) => ({
+      ...clip,
+      fadeIn: clip.fadeIn ?? 0,
+      fadeOut: clip.fadeOut ?? 0
+    })),
     assets: (project.assets ?? []).map((asset) => ({ ...asset, kind: asset.kind ?? 'image' }))
   }
 }

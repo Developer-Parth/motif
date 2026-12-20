@@ -179,6 +179,18 @@ export async function runExport(request: ExportRequest, post: Poster): Promise<v
     }
   }
 
+  if (settings.format === 'webm') {
+    const padTime = (total * 1000) / fps
+    renderFrame(ctx, project, padTime, renderCtx)
+    const pad = new VideoFrame(canvas, {
+      timestamp: Math.round((total * 1e6) / fps),
+      duration: Math.round(1e6 / fps)
+    })
+    encoder.encode(pad, { keyFrame: false })
+    pad.close()
+    await encoder.flush()
+  }
+
   await encoder.flush()
   encoder.close()
   if (encoderError) throw encoderError
@@ -190,7 +202,7 @@ export async function runExport(request: ExportRequest, post: Poster): Promise<v
     buffer,
     format: settings.format,
     codec,
-    frames: total,
+    frames: settings.format === 'webm' ? total + 1 : total,
     width,
     height,
     renderMs: Math.round(performance.now() - started),

@@ -75,6 +75,8 @@ export interface AudioClip {
   offset: number
   duration: number
   gain: number
+  fadeIn: number
+  fadeOut: number
   sourceDuration: number
 }
 

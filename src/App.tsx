@@ -426,6 +426,8 @@ export function App() {
       offset: 0,
       duration,
       gain: 1,
+      fadeIn: 0,
+      fadeOut: 0,
       sourceDuration: duration
     }
     editProject(

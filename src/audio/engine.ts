@@ -50,6 +50,30 @@ export function peaksFor(assetId: string): number[] | null {
   return peaksCache.get(assetId) ?? null
 }
 
+export function scheduleGain(gain: GainNode, clip: AudioClip, fromMs: number, when: number): void {
+  const param = gain.gain
+  const start = clip.start
+  const end = clip.start + clip.duration
+  const fadeIn = Math.max(0, Math.min(clip.fadeIn ?? 0, clip.duration))
+  const fadeOut = Math.max(0, Math.min(clip.fadeOut ?? 0, clip.duration))
+  const position = Math.max(fromMs, start)
+  const level = clip.gain
+  const posInClip = position - start
+  const initial = fadeIn > 0 ? level * Math.min(1, posInClip / fadeIn) : level
+  param.cancelScheduledValues(when)
+  param.setValueAtTime(initial, when)
+  if (fadeIn > 0 && posInClip < fadeIn) {
+    param.linearRampToValueAtTime(level, when + (fadeIn - posInClip) / 1000)
+  }
+  if (fadeOut > 0) {
+    const fadeStart = end - fadeOut
+    if (position < fadeStart) {
+      param.setValueAtTime(level, when + (fadeStart - position) / 1000)
+    }
+    param.linearRampToValueAtTime(0, when + Math.max(0, end - position) / 1000)
+  }
+}
+
 export interface AudioHandle {
   startedAt: number
   stop: () => void
@@ -74,7 +98,7 @@ export function playAudio(project: Project, fromMs: number): AudioHandle {
     const source = ctx.createBufferSource()
     source.buffer = buffer
     const gain = ctx.createGain()
-    gain.gain.value = clip.gain
+    scheduleGain(gain, clip, fromMs, when)
     source.connect(gain)
     gain.connect(master)
     source.start(when, offset, Math.min(length, buffer.duration - offset))
@@ -113,7 +137,7 @@ export async function renderMix(project: Project, sampleRate = 48000): Promise<M
     const source = offline.createBufferSource()
     source.buffer = buffer
     const gain = offline.createGain()
-    gain.gain.value = clip.gain
+    scheduleGain(gain, clip, clip.start, clip.start / 1000)
     source.connect(gain)
     gain.connect(offline.destination)
     source.start(clip.start / 1000, clip.offset / 1000, clip.duration / 1000)
