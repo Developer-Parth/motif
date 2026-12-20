@@ -6,6 +6,8 @@ A motion-design editor that runs in a browser tab and exports a real video file.
 
 ![The Motif editor](docs/editor.png)
 
+A 29 second demo, recorded from the deployed app: [docs/demo.mp4](docs/demo.mp4)
+
 ## What it is
 
 Motif is a small After Effects, built around one hard part: getting the picture and the sound to line up with the clock, then getting that same result into a file. You put shapes, text and images on a canvas, animate their properties with keyframes, shape the motion with bezier curves, lay a track underneath, and press export. The file you get is encoded frame by frame from the same renderer that drew the preview.
