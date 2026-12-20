@@ -178,7 +178,8 @@ export function demoProject(): Project {
     duration: 4000,
     background: '#0d0d0f',
     layers: [grid, badge, kicker, title, sub, chip, chipLabel, dot],
-    assets: []
+    assets: [],
+    audio: []
   }
 }
 
@@ -195,7 +196,8 @@ export function emptyProject(): Project {
     duration: 5000,
     background: '#0d0d0f',
     layers: [title],
-    assets: []
+    assets: [],
+    audio: []
   }
 }
 

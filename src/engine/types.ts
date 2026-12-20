@@ -63,6 +63,19 @@ export interface AssetRef {
   name: string
   width: number
   height: number
+  kind?: 'image' | 'audio'
+  duration?: number
+}
+
+export interface AudioClip {
+  id: string
+  assetId: string
+  name: string
+  start: number
+  offset: number
+  duration: number
+  gain: number
+  sourceDuration: number
 }
 
 export interface Project {
@@ -75,6 +88,7 @@ export interface Project {
   background: string
   layers: Layer[]
   assets: AssetRef[]
+  audio: AudioClip[]
 }
 
 export interface LayerState {

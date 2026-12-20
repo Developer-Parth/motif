@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Easing, Layer, LayerKind, Project, PropId } from '../engine/types'
+import type { AudioClip, Easing, Layer, LayerKind, Project, PropId } from '../engine/types'
 import {
   baseValue,
   channelKeyframeAt,
@@ -17,6 +17,7 @@ export interface Selection {
   layerId: string | null
   prop: PropId | null
   keyframeId: string | null
+  audioClipId: string | null
 }
 
 export interface ExportResultView {
@@ -31,6 +32,9 @@ export interface ExportResultView {
   renderMs: number
   path: string
   fileName: string
+  audioIncluded: boolean
+  audioCodec: string | null
+  formatNote: string | null
 }
 
 export interface ExportStatus {
@@ -67,7 +71,7 @@ function initialState(): EditorState {
     time: 1900,
     playing: false,
     loop: true,
-    selection: { layerId: title ? title.id : null, prop: null, keyframeId: null },
+    selection: { layerId: title ? title.id : null, prop: null, keyframeId: null, audioClipId: null },
     past: [],
     future: [],
     zoom: 150,
@@ -189,15 +193,40 @@ export function setZoom(zoom: number): void {
 }
 
 export function selectLayer(layerId: string | null): void {
-  set({ selection: { layerId, prop: null, keyframeId: null } })
+  set({ selection: { layerId, prop: null, keyframeId: null, audioClipId: null } })
 }
 
 export function selectKeyframe(layerId: string, prop: PropId, keyframeId: string): void {
-  set({ selection: { layerId, prop, keyframeId } })
+  set({ selection: { layerId, prop, keyframeId, audioClipId: null } })
+}
+
+export function selectAudioClip(audioClipId: string | null): void {
+  set({ selection: { layerId: null, prop: null, keyframeId: null, audioClipId } })
 }
 
 export function clearSelection(): void {
-  set({ selection: { layerId: null, prop: null, keyframeId: null } })
+  set({ selection: { layerId: null, prop: null, keyframeId: null, audioClipId: null } })
+}
+
+export function addAudioClip(clip: AudioClip): void {
+  editProject((project) => ({ ...project, audio: [...(project.audio ?? []), clip] }), 'Add audio')
+  selectAudioClip(clip.id)
+}
+
+export function updateAudioClip(id: string, patch: Partial<AudioClip>, history = true): void {
+  editProject(
+    (project) => ({
+      ...project,
+      audio: (project.audio ?? []).map((clip) => (clip.id === id ? { ...clip, ...patch } : clip))
+    }),
+    'Edit audio',
+    history
+  )
+}
+
+export function removeAudioClip(id: string): void {
+  editProject((project) => ({ ...project, audio: (project.audio ?? []).filter((clip) => clip.id !== id) }), 'Remove audio')
+  set({ selection: { layerId: null, prop: null, keyframeId: null, audioClipId: null } })
 }
 
 export function toast(message: string): void {
@@ -253,7 +282,7 @@ export function toggleKeyframe(layerId: string, prop: PropId): void {
   const existing = channelKeyframeAt(channel, t)
   if (existing) {
     updateLayer(layerId, (l) => removeKeyframeFromLayer(l, prop, existing.id), `Remove ${prop} key`)
-    set({ selection: { layerId, prop: null, keyframeId: null } })
+    set({ selection: { layerId, prop: null, keyframeId: null, audioClipId: null } })
     return
   }
   const value = sampleCurrent(layer, prop, t)
@@ -263,12 +292,12 @@ export function toggleKeyframe(layerId: string, prop: PropId): void {
   }), `Add ${prop} key`)
   const next = state.project.layers.find((l) => l.id === layerId)
   const created = next?.channels[prop]?.keyframes.find((k) => Math.abs(k.t - t) < 0.5)
-  if (created) set({ selection: { layerId, prop, keyframeId: created.id } })
+  if (created) set({ selection: { layerId, prop, keyframeId: created.id, audioClipId: null } })
 }
 
 export function removeKeyframe(layerId: string, prop: PropId, keyframeId: string): void {
   updateLayer(layerId, (l) => removeKeyframeFromLayer(l, prop, keyframeId), 'Delete key')
-  set({ selection: { layerId, prop: null, keyframeId: null } })
+  set({ selection: { layerId, prop: null, keyframeId: null, audioClipId: null } })
 }
 
 export function setEasing(layerId: string, prop: PropId, keyframeId: string, easing: Easing, history = true): void {
@@ -397,7 +426,7 @@ export function loadProject(project: Project): void {
     project,
     time: 0,
     playing: false,
-    selection: { layerId: project.layers[0]?.id ?? null, prop: null, keyframeId: null },
+    selection: { layerId: project.layers[0]?.id ?? null, prop: null, keyframeId: null, audioClipId: null },
     past: [],
     future: [],
     exportStatus: { ...emptyExport },

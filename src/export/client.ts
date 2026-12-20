@@ -1,4 +1,4 @@
-import type { ExportRequest, ExportSettings, ExportSuccess, WorkerMessage } from './protocol'
+import type { ExportRequest, ExportSettings, ExportSuccess, MixedAudioInput, WorkerMessage } from './protocol'
 import type { Project } from '../engine/types'
 
 export interface ExportResult {
@@ -13,6 +13,9 @@ export interface ExportResult {
   durationMs: number
   renderMs: number
   path: 'webcodecs' | 'mediarecorder'
+  audioIncluded: boolean
+  audioCodec: string | null
+  formatNote: string | null
 }
 
 export interface Capabilities {
@@ -52,13 +55,48 @@ export async function probeCapabilities(width: number, height: number, fps: numb
   return { webcodecs: hasEncoder, avc, vp9, mediaRecorder }
 }
 
-export function exportProject(
+export async function resolveAudioFormat(
+  settings: ExportSettings,
+  audio: MixedAudioInput | null
+): Promise<{ settings: ExportSettings; note: string | null }> {
+  if (!audio || audio.channels.length === 0 || typeof AudioEncoder === 'undefined') return { settings, note: null }
+  if (settings.format !== 'mp4') return { settings, note: null }
+  const aac = await AudioEncoder.isConfigSupported({
+    codec: 'mp4a.40.2',
+    sampleRate: audio.sampleRate,
+    numberOfChannels: 2,
+    bitrate: 128000
+  }).catch(() => null)
+  if (aac?.supported) return { settings, note: null }
+  const opus = await AudioEncoder.isConfigSupported({
+    codec: 'opus',
+    sampleRate: 48000,
+    numberOfChannels: 2,
+    bitrate: 128000
+  }).catch(() => null)
+  if (opus?.supported) {
+    return {
+      settings: { ...settings, format: 'webm' },
+      note: 'MP4 needs AAC audio, which this browser cannot encode. Exported WebM with Opus audio instead.'
+    }
+  }
+  return {
+    settings,
+    note: 'This browser can encode neither AAC nor Opus audio, so the export has no sound.'
+  }
+}
+
+export async function exportProject(
   project: Project,
   assets: { id: string; blob: Blob }[],
   settings: ExportSettings,
-  onProgress: (frame: number, total: number) => void
+  onProgress: (frame: number, total: number) => void,
+  audio: MixedAudioInput | null = null
 ): Promise<ExportResult> {
-  const request: ExportRequest = { project, assets, settings }
+  const resolved = await resolveAudioFormat(settings, audio)
+  settings = resolved.settings
+  const formatNote = resolved.note
+  const request: ExportRequest = { project, assets, settings, audio }
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   return new Promise<ExportResult>((resolve, reject) => {
     worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
@@ -82,7 +120,10 @@ export function exportProject(
           bytes: blob.size,
           durationMs: (success.frames / project.fps) * 1000,
           renderMs: success.renderMs,
-          path: 'webcodecs'
+          path: 'webcodecs',
+          audioIncluded: success.audioIncluded,
+          audioCodec: success.audioCodec,
+          formatNote
         })
       } else if (message.type === 'error') {
         worker.terminate()
@@ -93,7 +134,9 @@ export function exportProject(
       worker.terminate()
       reject(new Error(event.message || 'Export worker failed'))
     }
-    worker.postMessage(request)
+    const transfer: Transferable[] = []
+    if (audio) for (const channel of audio.channels) transfer.push(channel.buffer)
+    worker.postMessage(request, transfer)
   })
 }
 
@@ -134,7 +177,10 @@ export function recordFallback(
         bytes: blob.size,
         durationMs: project.duration,
         renderMs: Math.round(performance.now() - started),
-        path: 'mediarecorder'
+        path: 'mediarecorder',
+        audioIncluded: false,
+        audioCodec: null,
+        formatNote: 'Recorded through MediaRecorder, which captures video only here.'
       })
     }
     recorder.onerror = () => reject(new Error('MediaRecorder failed'))

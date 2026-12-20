@@ -74,6 +74,10 @@ export function ExportPanel({ open, capabilities, onClose, onRender }: Props) {
               <div className="stat-label">Frame rate</div>
               <div className="stat-value">{project.fps} fps</div>
             </div>
+            <div className="stat">
+              <div className="stat-label">Audio clips</div>
+              <div className="stat-value">{(project.audio ?? []).length}</div>
+            </div>
           </div>
 
           <div className="export-grid">
@@ -182,10 +186,21 @@ export function ExportPanel({ open, capabilities, onClose, onRender }: Props) {
                   <div className="stat-label">Codec</div>
                   <div className="stat-value">{result.codec.split('.')[0]}</div>
                 </div>
+                <div className="stat">
+                  <div className="stat-label">Audio</div>
+                  <div className="stat-value">
+                    {result.audioIncluded ? (result.audioCodec === 'opus' ? 'Opus' : 'AAC') : 'none'}
+                  </div>
+                </div>
               </div>
             </div>
           ) : null}
 
+          {result?.formatNote ? (
+            <p className="note" style={{ color: '#e8c547' }}>
+              {result.formatNote}
+            </p>
+          ) : null}
           <p className="note">
             Frames are rendered off the main thread into an OffscreenCanvas, encoded with WebCodecs and muxed
             in the worker. Nothing leaves this browser.

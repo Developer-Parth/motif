@@ -15,6 +15,8 @@ import { resolveLayer } from '../engine/scene'
 import { layerMatrix } from '../engine/matrix'
 import { snapToFrame } from '../engine/time'
 import { readAssets } from '../persist/db'
+import { audioContext, ensureRunning, loadAudioAsset, playAudio } from '../audio/engine'
+import type { AudioHandle } from '../audio/engine'
 
 interface DragState {
   layerId: string
@@ -43,11 +45,20 @@ export function Stage() {
   useEffect(() => {
     let cancelled = false
     const load = async () => {
-      const ids = state.project.assets.map((a) => a.id)
-      if (ids.length === 0) return
-      const blobs = await readAssets(ids)
+      const imageAssets = state.project.assets.filter((a) => (a.kind ?? 'image') === 'image')
+      const audioAssets = state.project.assets.filter((a) => a.kind === 'audio')
+      const blobs = await readAssets([...imageAssets.map((a) => a.id), ...audioAssets.map((a) => a.id)])
       const map = new Map<string, ImageSource>()
       for (const asset of blobs) {
+        const ref = state.project.assets.find((a) => a.id === asset.id)
+        if (ref?.kind === 'audio') {
+          try {
+            await loadAudioAsset(asset.id, asset.blob)
+          } catch {
+            continue
+          }
+          continue
+        }
         try {
           map.set(asset.id, await createImageBitmap(asset.blob))
         } catch {
@@ -87,42 +98,66 @@ export function Stage() {
       return
     }
     let raf = 0
-    const startedAt = performance.now()
-    const base = getState().time >= getState().project.duration ? 0 : getState().time
-    const tick = (now: number) => {
-      const current = getState()
-      const elapsed = now - startedAt
-      let next = base + elapsed
-      if (next >= current.project.duration) {
-        if (current.loop) {
-          next = next % current.project.duration
-        } else {
-          setTime(current.project.duration)
-          setPlaying(false)
-          return
-        }
-      }
-      setTime(next)
-      const index = Math.floor((next / 1000) * current.project.fps)
-      if (index !== lastIndexRef.current) {
-        if (lastIndexRef.current >= 0 && index > lastIndexRef.current + 1) {
-          droppedRef.current += index - lastIndexRef.current - 1
-        }
-        lastIndexRef.current = index
-        renderedRef.current += 1
-      }
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
+    let handle: AudioHandle | null = null
+    let cancelled = false
+    let clock: () => number = () => 0
     const meter = window.setInterval(() => {
       setFps(renderedRef.current * 2)
       setDropped(droppedRef.current)
       renderedRef.current = 0
       droppedRef.current = 0
     }, 500)
+
+    const run = async () => {
+      const first = getState()
+      const base = first.time >= first.project.duration ? 0 : first.time
+      const hasAudio = (first.project.audio ?? []).length > 0
+      if (hasAudio) {
+        await ensureRunning()
+        if (cancelled) return
+        const ctx = audioContext()
+        handle = playAudio(getState().project, base)
+        const t0 = handle.startedAt
+        clock = () => (ctx.currentTime - t0) * 1000
+      } else {
+        const t0 = performance.now()
+        clock = () => performance.now() - t0
+      }
+      const tick = () => {
+        const current = getState()
+        if (!current.playing) return
+        let next = base + clock()
+        if (next >= current.project.duration) {
+          if (current.loop) {
+            setTime(0)
+            setPlaying(false)
+            window.setTimeout(() => setPlaying(true), 30)
+            return
+          }
+          setTime(current.project.duration)
+          setPlaying(false)
+          return
+        }
+        setTime(next)
+        const index = Math.floor((next / 1000) * current.project.fps)
+        if (index !== lastIndexRef.current) {
+          if (lastIndexRef.current >= 0 && index > lastIndexRef.current + 1) {
+            droppedRef.current += index - lastIndexRef.current - 1
+          }
+          lastIndexRef.current = index
+          renderedRef.current += 1
+        }
+        raf = requestAnimationFrame(tick)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    void run()
+
     return () => {
+      cancelled = true
       cancelAnimationFrame(raf)
       window.clearInterval(meter)
+      if (handle) handle.stop()
     }
   }, [playing])
 

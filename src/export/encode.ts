@@ -1,6 +1,6 @@
 import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4Target } from 'mp4-muxer'
 import { Muxer as WebmMuxer, ArrayBufferTarget as WebmTarget } from 'webm-muxer'
-import type { ExportRequest, ExportSuccess, WorkerMessage } from './protocol'
+import type { ExportRequest, ExportSuccess, MixedAudioInput, WorkerMessage } from './protocol'
 import { frameCount } from '../engine/time'
 import { renderFrame } from '../engine/render'
 import type { ImageSource } from '../engine/render'
@@ -29,6 +29,62 @@ async function loadImages(assets: { id: string; blob: Blob }[]): Promise<Map<str
   return map
 }
 
+interface AudioPlan {
+  config: AudioEncoderConfig
+  codec: string
+  channels: number
+  sampleRate: number
+}
+
+async function planAudio(format: 'mp4' | 'webm', audio: MixedAudioInput | null | undefined): Promise<AudioPlan | null> {
+  if (!audio || audio.channels.length === 0) return null
+  if (typeof AudioEncoder === 'undefined') return null
+  const sampleRate = format === 'webm' ? 48000 : audio.sampleRate
+  const config: AudioEncoderConfig = {
+    codec: format === 'mp4' ? 'mp4a.40.2' : 'opus',
+    sampleRate,
+    numberOfChannels: 2,
+    bitrate: 128000
+  }
+  try {
+    const support = await AudioEncoder.isConfigSupported(config)
+    if (!support.supported) return null
+  } catch {
+    return null
+  }
+  return { config, codec: config.codec, channels: 2, sampleRate }
+}
+
+async function encodeAudioTrack(
+  encoder: AudioEncoder,
+  audio: MixedAudioInput,
+  plan: AudioPlan
+): Promise<void> {
+  const left = audio.channels[0]
+  const right = audio.channels[1] ?? audio.channels[0]
+  const total = left.length
+  const frameSize = 1024
+  for (let offset = 0; offset < total; offset += frameSize) {
+    const count = Math.min(frameSize, total - offset)
+    const planar = new Float32Array(count * 2)
+    planar.set(left.subarray(offset, offset + count), 0)
+    planar.set(right.subarray(offset, offset + count), count)
+    const data = new AudioData({
+      format: 'f32-planar',
+      sampleRate: audio.sampleRate,
+      numberOfFrames: count,
+      numberOfChannels: 2,
+      timestamp: Math.round((offset / audio.sampleRate) * 1e6),
+      data: planar
+    })
+    encoder.encode(data)
+    data.close()
+  }
+  await encoder.flush()
+  encoder.close()
+  void plan
+}
+
 export async function runExport(request: ExportRequest, post: Poster): Promise<void> {
   const started = performance.now()
   const { project, settings } = request
@@ -43,18 +99,40 @@ export async function runExport(request: ExportRequest, post: Poster): Promise<v
   const scale = width / project.width
   const renderCtx = { images, scale }
 
+  const audioPlan = await planAudio(settings.format, request.audio)
   const target = settings.format === 'mp4' ? new Mp4Target() : new WebmTarget()
   const muxer =
     settings.format === 'mp4'
       ? new Mp4Muxer({
           target: target as Mp4Target,
           video: { codec: 'avc', width, height, frameRate: fps },
+          ...(audioPlan
+            ? { audio: { codec: 'aac' as const, numberOfChannels: 2, sampleRate: audioPlan.sampleRate } }
+            : {}),
           fastStart: 'in-memory'
         })
       : new WebmMuxer({
           target: target as WebmTarget,
-          video: { codec: 'V_VP9', width, height, frameRate: fps }
+          video: { codec: 'V_VP9', width, height, frameRate: fps },
+          ...(audioPlan
+            ? { audio: { codec: 'A_OPUS', numberOfChannels: 2, sampleRate: audioPlan.sampleRate } }
+            : {})
         })
+
+  let audioError: Error | null = null
+  if (audioPlan && request.audio) {
+    const audioEncoder = new AudioEncoder({
+      output: (chunk, meta) => {
+        muxer.addAudioChunk(chunk, meta)
+      },
+      error: (error) => {
+        audioError = error instanceof Error ? error : new Error(String(error))
+      }
+    })
+    audioEncoder.configure(audioPlan.config)
+    await encodeAudioTrack(audioEncoder, request.audio, audioPlan)
+    if (audioError) throw audioError
+  }
 
   const codec = settings.format === 'mp4' ? 'avc1.4d0028' : 'vp09.00.10.08'
   const config: VideoEncoderConfig = {
@@ -115,7 +193,9 @@ export async function runExport(request: ExportRequest, post: Poster): Promise<v
     frames: total,
     width,
     height,
-    renderMs: Math.round(performance.now() - started)
+    renderMs: Math.round(performance.now() - started),
+    audioIncluded: Boolean(audioPlan),
+    audioCodec: audioPlan ? audioPlan.codec : null
   }
   post({ type: 'done', result }, [buffer])
 }

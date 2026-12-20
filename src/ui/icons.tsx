@@ -149,3 +149,11 @@ export function KindGlyph({ kind }: { kind: string }) {
   if (kind === 'text') return <IconText />
   return <IconImage />
 }
+
+export function AudioGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3 6.4v3.2M5.6 4.6v6.8M8.2 3.2v9.6M10.8 5.4v5.2M13.4 6.8v2.4" />
+    </svg>
+  )
+}

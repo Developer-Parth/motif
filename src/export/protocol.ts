@@ -8,10 +8,17 @@ export interface ExportSettings {
   bitrate: number
 }
 
+export interface MixedAudioInput {
+  sampleRate: number
+  channels: Float32Array[]
+  durationMs: number
+}
+
 export interface ExportRequest {
   project: Project
   assets: { id: string; blob: Blob }[]
   settings: ExportSettings
+  audio?: MixedAudioInput | null
 }
 
 export interface ExportProgress {
@@ -27,6 +34,8 @@ export interface ExportSuccess {
   width: number
   height: number
   renderMs: number
+  audioIncluded: boolean
+  audioCodec: string | null
 }
 
 export type WorkerMessage =

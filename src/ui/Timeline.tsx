@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { peaksFor } from '../audio/engine'
 import {
   beginGesture,
   endGesture,
@@ -6,15 +7,17 @@ import {
   selectKeyframe,
   selectLayer,
   setLayerWindow,
+  selectAudioClip,
   setLoop,
   setPlaying,
   setSnap,
+  updateAudioClip,
   setTime,
   setZoom,
   toggleKeyframe,
   useEditor
 } from '../state/store'
-import type { Layer, PropId } from '../engine/types'
+import type { AudioClip, Layer, PropId } from '../engine/types'
 import { clamp, formatTimecode, snapToFrame } from '../engine/time'
 import { IconEnd, IconPause, IconPlay, IconStart, IconStepBack, IconStepForward } from './icons'
 
@@ -32,12 +35,16 @@ const PROPS: { id: PropId; label: string }[] = [
   { id: 'blur', label: 'blur' }
 ]
 
-type Row = { key: string; type: 'layer'; layer: Layer } | { key: string; type: 'prop'; layer: Layer; prop: PropId }
+type Row =
+  | { key: string; type: 'layer'; layer: Layer }
+  | { key: string; type: 'prop'; layer: Layer; prop: PropId }
+  | { key: string; type: 'audio'; clip: AudioClip }
 
 type Drag =
   | { kind: 'playhead' }
   | { kind: 'key'; layerId: string; prop: PropId; keyframeId: string }
   | { kind: 'bar'; layerId: string; mode: 'start' | 'end' | 'move'; t0: number; start: number; end: number }
+  | { kind: 'audio'; clipId: string; mode: 'start' | 'end' | 'move'; t0: number; start: number; offset: number; duration: number; sourceDuration: number }
 
 export function Timeline() {
   const state = useEditor()
@@ -54,6 +61,7 @@ export function Timeline() {
 
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = []
+    for (const clip of project.audio ?? []) out.push({ key: `audio:${clip.id}`, type: 'audio', clip })
     for (const layer of ordered) {
       out.push({ key: layer.id, type: 'layer', layer })
       if (layer.id === selection.layerId) {
@@ -66,7 +74,7 @@ export function Timeline() {
       }
     }
     return out
-  }, [ordered, selection.layerId])
+  }, [ordered, selection.layerId, project.audio])
 
   const totalWidth = Math.max(600, project.duration * pxPerMs + 48)
 
@@ -83,6 +91,26 @@ export function Timeline() {
       }
       if (drag.kind === 'key') {
         moveKeyframe(drag.layerId, drag.prop, drag.keyframeId, raw, false)
+        return
+      }
+      if (drag.kind === 'audio') {
+        const delta = raw - drag.t0
+        if (drag.mode === 'move') {
+          const start = clamp(drag.start + delta, 0, Math.max(0, project.duration - drag.duration))
+          updateAudioClip(drag.clipId, { start }, false)
+          return
+        }
+        if (drag.mode === 'start') {
+          const shift = clamp(delta, -drag.offset, drag.duration - 100)
+          updateAudioClip(
+            drag.clipId,
+            { start: drag.start + shift, offset: drag.offset + shift, duration: drag.duration - shift },
+            false
+          )
+          return
+        }
+        const grow = clamp(delta, -drag.duration + 100, drag.sourceDuration - drag.offset - drag.duration)
+        updateAudioClip(drag.clipId, { duration: drag.duration + grow }, false)
         return
       }
       const delta = raw - drag.t0
@@ -203,6 +231,15 @@ export function Timeline() {
                   <span className="swatch" style={{ background: row.layer.color }} />
                   {row.layer.name}
                 </div>
+              ) : row.type === 'audio' ? (
+                <div
+                  key={row.key}
+                  className={`tl-gutter-row audio${selection.audioClipId === row.clip.id ? ' selected' : ''}`}
+                  onClick={() => selectAudioClip(row.clip.id)}
+                >
+                  <span className="swatch audio-swatch" />
+                  {row.clip.name}
+                </div>
               ) : (
                 <div
                   key={row.key}
@@ -282,6 +319,38 @@ export function Timeline() {
                     <span key={t} className="kf readonly" style={{ left: t * pxPerMs }} />
                   ))}
                 </div>
+              ) : row.type === 'audio' ? (
+                <div
+                  key={row.key}
+                  className={`tl-row audio-row${selection.audioClipId === row.clip.id ? ' selected' : ''}`}
+                  onClick={() => selectAudioClip(row.clip.id)}
+                >
+                  <div
+                    className="audio-bar"
+                    style={{ left: row.clip.start * pxPerMs, width: Math.max(10, row.clip.duration * pxPerMs) }}
+                    onPointerDown={(event) => {
+                      event.stopPropagation()
+                      selectAudioClip(row.clip.id)
+                      const bar = event.currentTarget.getBoundingClientRect()
+                      const offsetX = event.clientX - bar.left
+                      const mode: 'start' | 'end' | 'move' =
+                        offsetX < 7 ? 'start' : offsetX > bar.width - 7 ? 'end' : 'move'
+                      beginGesture()
+                      dragRef.current = {
+                        kind: 'audio',
+                        clipId: row.clip.id,
+                        mode,
+                        t0: timeAt(event.clientX),
+                        start: row.clip.start,
+                        offset: row.clip.offset,
+                        duration: row.clip.duration,
+                        sourceDuration: row.clip.sourceDuration
+                      }
+                    }}
+                  >
+                    <Waveform clip={row.clip} width={Math.max(10, row.clip.duration * pxPerMs)} />
+                  </div>
+                </div>
               ) : (
                 <div
                   key={row.key}
@@ -334,4 +403,38 @@ function aggregateKeys(layer: Layer): number[] {
     for (const kf of channel.keyframes) times.add(Math.round(kf.t))
   }
   return [...times].sort((a, b) => a - b)
+}
+
+
+function Waveform({ clip, width }: { clip: AudioClip; width: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = ref.current
+    if (!canvas) return
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    canvas.width = Math.max(1, Math.round(width * dpr))
+    canvas.height = Math.round(22 * dpr)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, width, 22)
+    const peaks = peaksFor(clip.assetId)
+    if (!peaks) {
+      ctx.fillStyle = 'rgba(236, 236, 237, 0.22)'
+      ctx.fillRect(0, 10, width, 2)
+      return
+    }
+    const from = (clip.offset / Math.max(1, clip.sourceDuration)) * peaks.length
+    const span = (clip.duration / Math.max(1, clip.sourceDuration)) * peaks.length
+    ctx.fillStyle = 'rgba(190, 214, 224, 0.6)'
+    for (let i = 0; i < width; i++) {
+      const start = Math.floor(from + (i / width) * span)
+      const end = Math.max(start + 1, Math.floor(from + ((i + 1) / width) * span))
+      let peak = 0
+      for (let j = start; j < end; j++) peak = Math.max(peak, peaks[j] ?? 0)
+      const height = Math.max(1, peak * 20)
+      ctx.fillRect(i, 11 - height / 2, 1, height)
+    }
+  }, [clip.assetId, clip.offset, clip.duration, clip.sourceDuration, width])
+  return <canvas ref={ref} className="wave" style={{ width, height: 22 }} />
 }

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
@@ -112,6 +112,45 @@ async function main() {
   const keysUndone = await page.evaluate(() => window.__motif.keyframeCount())
   checks.push(check('keyframe toggle adds and undo removes it', keysAfter === keysBefore + 1 && keysUndone === keysBefore, { keysBefore, keysAfter, keysUndone }))
 
+  const audioInput = (await page.$$('input[type=file]'))[1]
+  await audioInput.uploadFile(path.join(outDir, 'tone.wav'))
+  await sleep(1500)
+  const audioState = await page.evaluate(() => {
+    const project = window.__motif.project()
+    return {
+      clips: (project.audio ?? []).length,
+      assets: project.assets.filter((a) => a.kind === 'audio').length,
+      duration: project.audio?.[0]?.duration ?? 0
+    }
+  })
+  checks.push(check('audio import creates a clip and an asset', audioState.clips === 1 && audioState.assets === 1, audioState))
+
+  const withAudio = await page.evaluate(() => window.__motif.exportCurrent({ format: 'webm', scale: 0.5 }))
+  const audioPath = path.join(outDir, 'motif-audio.webm')
+  fs.writeFileSync(audioPath, Buffer.from(withAudio.b64, 'base64'))
+  delete withAudio.b64
+  const probe = JSON.parse(
+    execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,sample_rate,channels', '-of', 'json', audioPath], {
+      encoding: 'utf8'
+    })
+  )
+  const audioStream = probe.streams.find((s) => s.codec_type === 'audio')
+  checks.push(
+    check('webm export carries an opus audio stream', Boolean(audioStream) && audioStream.codec_name === 'opus', {
+      audioStream: audioStream ?? null,
+      audioIncluded: withAudio.audioIncluded
+    })
+  )
+  const volume = spawnSync('ffmpeg', ['-v', 'info', '-i', audioPath, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' })
+  const meanMatch = /mean_volume:\s*(-?[0-9.]+) dB/.exec(volume.stderr || '')
+  const meanVolume = meanMatch ? Number(meanMatch[1]) : null
+  checks.push(
+    check('exported audio is not silence', meanVolume !== null && meanVolume > -45, {
+      meanVolume,
+      measured: Boolean(meanMatch)
+    })
+  )
+
   const input = await page.$('input[type=file]')
   await input.uploadFile(path.join(outDir, 'probe.png'))
   await sleep(1200)
@@ -121,7 +160,7 @@ async function main() {
     const ctx = canvas.getContext('2d')
     const pixel = ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data
     return {
-      assets: project.assets.length,
+      assets: project.assets.filter((a) => (a.kind ?? 'image') === 'image').length,
       imageLayers: project.layers.filter((l) => l.kind === 'image').length,
       pixel: [pixel[0], pixel[1], pixel[2]]
     }
@@ -140,7 +179,12 @@ async function main() {
   const reloaded = await page.evaluate(async (id) => {
     const opened = await window.__motif.open(id)
     const project = window.__motif.project()
-    return { opened, assets: project.assets.length, imageLayers: project.layers.filter((l) => l.kind === 'image').length }
+    return {
+      opened,
+      assets: project.assets.filter((a) => (a.kind ?? 'image') === 'image').length,
+      imageLayers: project.layers.filter((l) => l.kind === 'image').length,
+      audioClips: (project.audio ?? []).length
+    }
   }, projectId)
   checks.push(check('project and imported asset survive a reload', reloaded.assets === 1 && reloaded.imageLayers === 1, reloaded))
 

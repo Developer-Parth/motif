@@ -26,9 +26,11 @@ import {
   undo,
   useEditor
 } from './state/store'
-import { editProject, selectLayer } from './state/store'
+import { editProject, selectAudioClip, selectLayer } from './state/store'
 import { demoProject } from './engine/defaults'
 import { baseValue, sampleChannel } from './engine/channel'
+import { loadAudioAsset, renderMix } from './audio/engine'
+import type { AudioClip } from './engine/types'
 import type { Project, PropId } from './engine/types'
 import { clamp, snapToFrame } from './engine/time'
 import { exportProject, probeCapabilities, recordFallback } from './export/client'
@@ -44,6 +46,7 @@ export function App() {
   const [projectsOpen, setProjectsOpen] = useState(false)
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const audioRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -75,13 +78,24 @@ export function App() {
       const current = getState()
       const project = current.project
       const assets = await readAssets(project.assets.map((a) => a.id))
+      for (const asset of project.assets) {
+        if (asset.kind !== 'audio') continue
+        const found = assets.find((a) => a.id === asset.id)
+        if (!found) continue
+        try {
+          await loadAudioAsset(asset.id, found.blob)
+        } catch {
+          continue
+        }
+      }
+      const mix = await renderMix(project)
       const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'sequence'
       const fileName = `motif-${slug}-${project.fps}fps.${settings.format}`
       try {
         const useWebCodecs =
           capabilities?.webcodecs && (settings.format === 'webm' ? capabilities.vp9 : capabilities.avc)
         const result = useWebCodecs
-          ? await exportProject(project, assets, settings, (frame, total) => setExportStatus({ frame, total }))
+          ? await exportProject(project, assets, settings, (frame, total) => setExportStatus({ frame, total }), mix)
           : await (async () => {
               const images = new Map<string, CanvasImageSource>()
               for (const asset of assets) {
@@ -228,6 +242,46 @@ export function App() {
   useEffect(() => {
     const api = {
       project: () => getState().project,
+      exportCurrent: async (options: { format?: 'mp4' | 'webm'; scale?: number; duration?: number }) => {
+        const project: Project = {
+          ...getState().project,
+          duration: options.duration ?? getState().project.duration
+        }
+        const assets = await readAssets(project.assets.map((a) => a.id))
+        for (const asset of project.assets) {
+          if (asset.kind !== 'audio') continue
+          const found = assets.find((a) => a.id === asset.id)
+          if (found) await loadAudioAsset(asset.id, found.blob)
+        }
+        const mix = await renderMix(project)
+        const result = await exportProject(
+          project,
+          assets,
+          { format: options.format ?? 'mp4', scale: options.scale ?? 0.5, bitrate: 6_000_000 },
+          () => undefined,
+          mix
+        )
+        const buffer = await result.blob.arrayBuffer()
+        const bytes = new Uint8Array(buffer)
+        let binary = ''
+        const chunk = 0x8000
+        for (let i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode(...Array.from(bytes.subarray(i, i + chunk)))
+        }
+        return {
+          b64: btoa(binary),
+          bytes: result.bytes,
+          frames: result.frames,
+          width: result.width,
+          height: result.height,
+          format: result.format,
+          codec: result.codec,
+          audioIncluded: result.audioIncluded,
+          audioCodec: result.audioCodec,
+          renderMs: result.renderMs,
+          durationMs: result.durationMs
+        }
+      },
       exportFallbackTest: async () => {
         const base = demoProject()
         const project: Project = { ...base, duration: 1000 }
@@ -349,6 +403,44 @@ export function App() {
   }, [])
 
   const onPickImage = () => fileRef.current?.click()
+  const onPickAudio = () => audioRef.current?.click()
+
+  const onAudioFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const assetId = uid('a')
+    await putAsset(assetId, file.name, file.type, file)
+    let duration = 4000
+    try {
+      const buffer = await loadAudioAsset(assetId, file)
+      duration = Math.round(buffer.duration * 1000)
+    } catch {
+      return
+    }
+    const clip: AudioClip = {
+      id: uid('c'),
+      assetId,
+      name: file.name.replace(/\.[^.]+$/, ''),
+      start: 0,
+      offset: 0,
+      duration,
+      gain: 1,
+      sourceDuration: duration
+    }
+    editProject(
+      (project) => ({
+        ...project,
+        assets: [
+          ...project.assets,
+          { id: assetId, name: file.name, width: 0, height: 0, kind: 'audio', duration }
+        ],
+        audio: [...(project.audio ?? []), clip]
+      }),
+      'Import audio'
+    )
+    selectAudioClip(clip.id)
+  }
 
   const onFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -389,7 +481,7 @@ export function App() {
     <div className="app">
       <TopBar onExport={() => setExportOpen(true)} onProjects={() => setProjectsOpen(true)} />
       <div className="workspace">
-        <LayersPanel onPickImage={onPickImage} />
+        <LayersPanel onPickImage={onPickImage} onPickAudio={onPickAudio} />
         <Stage />
         <Inspector />
       </div>
@@ -407,6 +499,7 @@ export function App() {
         animate and export.
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onFile(event)} />
+      <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => void onAudioFile(event)} />
     </div>
   )
 }

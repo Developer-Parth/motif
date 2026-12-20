@@ -68,9 +68,17 @@ export async function listProjects(): Promise<ProjectSummary[]> {
     .sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
+export function normalizeProject(project: Project): Project {
+  return {
+    ...project,
+    audio: project.audio ?? [],
+    assets: (project.assets ?? []).map((asset) => ({ ...asset, kind: asset.kind ?? 'image' }))
+  }
+}
+
 export async function readProject(id: string): Promise<Project | null> {
   const record = await run<ProjectRecord | undefined>(PROJECTS, 'readonly', (s) => s.get(id))
-  return record ? record.data : null
+  return record ? normalizeProject(record.data) : null
 }
 
 export async function deleteProject(id: string): Promise<void> {

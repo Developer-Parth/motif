@@ -3,7 +3,9 @@ import {
   beginGesture,
   editProject,
   endGesture,
+  removeAudioClip,
   selectLayer,
+  updateAudioClip,
   setEasing,
   setLayerColor,
   setLayerWindow,
@@ -119,6 +121,93 @@ export function Inspector() {
   const { project, selection, time } = state
   const layer = project.layers.find((l) => l.id === selection.layerId) ?? null
   const frameTime = snapToFrame(time, project.fps)
+  const audioClip = selection.audioClipId
+    ? (project.audio ?? []).find((clip) => clip.id === selection.audioClipId) ?? null
+    : null
+
+  if (audioClip) {
+    return (
+      <aside className="panel panel-right">
+        <div className="panel-head">
+          <span className="panel-title">Audio</span>
+          <span className="panel-count">{audioClip.sourceDuration > 0 ? `${(audioClip.sourceDuration / 1000).toFixed(2)}s` : ''}</span>
+        </div>
+        <div className="inspector">
+          <div className="section">
+            <div className="section-title">Clip</div>
+            <input className="field-input" style={{ width: '100%', textAlign: 'left' }} value={audioClip.name} readOnly />
+            <div className="cap-row">
+              <span>Source length</span>
+              <span className="color-value">{(audioClip.sourceDuration / 1000).toFixed(2)}s</span>
+            </div>
+          </div>
+          <div className="section">
+            <div className="section-title">Timing</div>
+            <div className="inline-fields">
+              <label className="mini-field">
+                <span className="mini-label">Start (ms)</span>
+                <input
+                  className="field-input"
+                  defaultValue={Math.round(audioClip.start)}
+                  key={`as${audioClip.id}${audioClip.start}`}
+                  onBlur={(event) => updateAudioClip(audioClip.id, { start: Math.max(0, Number(event.target.value) || 0) })}
+                />
+              </label>
+              <label className="mini-field">
+                <span className="mini-label">Trim in (ms)</span>
+                <input
+                  className="field-input"
+                  defaultValue={Math.round(audioClip.offset)}
+                  key={`ao${audioClip.id}${audioClip.offset}`}
+                  onBlur={(event) => updateAudioClip(audioClip.id, { offset: Math.max(0, Number(event.target.value) || 0) })}
+                />
+              </label>
+              <label className="mini-field">
+                <span className="mini-label">Length (ms)</span>
+                <input
+                  className="field-input"
+                  defaultValue={Math.round(audioClip.duration)}
+                  key={`ad${audioClip.id}${audioClip.duration}`}
+                  onBlur={(event) => updateAudioClip(audioClip.id, { duration: Math.max(100, Number(event.target.value) || 100) })}
+                />
+              </label>
+              <label className="mini-field">
+                <span className="mini-label">Out point</span>
+                <span className="color-value" style={{ paddingTop: 4 }}>
+                  {((audioClip.start + audioClip.duration) / 1000).toFixed(2)}s
+                </span>
+              </label>
+            </div>
+          </div>
+          <div className="section">
+            <div className="section-title">Gain</div>
+            <div className="gain-row">
+              <input
+                className="gain-slider"
+                type="range"
+                min={0}
+                max={2}
+                step={0.01}
+                value={audioClip.gain}
+                onPointerDown={beginGesture}
+                onChange={(event) => updateAudioClip(audioClip.id, { gain: Number(event.target.value) }, false)}
+                onPointerUp={() => endGesture('Set gain')}
+              />
+              <span className="color-value">{audioClip.gain.toFixed(2)}</span>
+            </div>
+            <p className="note" style={{ marginTop: 8 }}>
+              Gain is applied in the preview and baked into the exported mix.
+            </p>
+          </div>
+          <div className="section">
+            <button className="btn btn-quiet" style={{ width: '100%', justifyContent: 'center' }} onClick={() => removeAudioClip(audioClip.id)}>
+              Remove clip
+            </button>
+          </div>
+        </div>
+      </aside>
+    )
+  }
 
   if (!layer) {
     return (

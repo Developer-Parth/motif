@@ -1,5 +1,5 @@
 import { addLayer, deleteLayer, reorderLayer, selectLayer, toggleLayerFlag, useEditor } from '../state/store'
-import { IconEye, IconLock, KindGlyph } from './icons'
+import { AudioGlyph, IconEye, IconLock, KindGlyph } from './icons'
 import type { LayerKind } from '../engine/types'
 
 const KINDS: { kind: LayerKind; label: string }[] = [
@@ -9,7 +9,7 @@ const KINDS: { kind: LayerKind; label: string }[] = [
   { kind: 'image', label: 'Image' }
 ]
 
-export function LayersPanel({ onPickImage }: { onPickImage: () => void }) {
+export function LayersPanel({ onPickImage, onPickAudio }: { onPickImage: () => void; onPickAudio: () => void }) {
   const { project, selection } = useEditor()
   const ordered = [...project.layers].reverse()
 
@@ -68,7 +68,11 @@ export function LayersPanel({ onPickImage }: { onPickImage: () => void }) {
           </div>
         ))}
       </div>
-      <div className="layers-foot">
+      <div className="layers-foot five">
+        <button className="add-layer" onClick={onPickAudio} title="Add an audio track">
+          <AudioGlyph />
+          Audio
+        </button>
         {KINDS.map(({ kind, label }) => (
           <button
             key={kind}
