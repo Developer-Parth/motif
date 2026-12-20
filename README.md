@@ -2,6 +2,8 @@
 
 A motion-design engine that runs entirely in the browser. Layers, keyframes, draggable bezier easing, and a real video file at the end — rendered frame by frame in a worker, not recorded off the screen.
 
+**[Open it → motif-zeta-cyan.vercel.app](https://motif-zeta-cyan.vercel.app/)**
+
 ![Motif editor](docs/editor.png)
 
 ## What it does
@@ -92,6 +94,8 @@ node scripts/verify.mjs   # needs Chrome at /usr/bin/google-chrome or CHROME_PAT
 `verify.mjs` drives the built app in headless Chrome and checks, in order: WebCodecs availability, an MP4 export (frame count, size, resolution), a WebM export, save to IndexedDB, edit-then-reload restoring the saved value, undo/redo of a property, keyframe add + undo, image import reaching the canvas (pixel sampled), and the imported asset surviving a page reload. It also writes `docs/editor.png`, `docs/easing.png`, `docs/export-result.png` and `docs/narrow.png`.
 
 Latest run: **11 of 11 checks pass, 0 console errors**.
+
+The same export was repeated against the deployed build at `https://motif-zeta-cyan.vercel.app/`: 60 frames, 185,586 bytes, H.264, 2.000 s, 348 ms render, no console errors.
 
 ## Limits, stated plainly
 
