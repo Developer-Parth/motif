@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
+import { writeTone } from './lib/tone.mjs'
 
 const port = 8792
 const root = path.resolve(import.meta.dirname, '..')
@@ -21,7 +22,19 @@ async function main() {
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 2 })
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle0' })
   await page.evaluate(() => document.fonts.ready)
-  await sleep(900)
+  const tonePath = path.join(outDir, 'bed.wav')
+  writeTone(tonePath, { seconds: 4, frequency: 196 })
+  const inputs = await page.$$('input[type=file]')
+  await inputs[1].uploadFile(tonePath)
+  await sleep(1600)
+  await page.evaluate(() => {
+    const clip = window.__motif.project().audio[0]
+    if (clip) {
+      window.__motif.setAudioFades(clip.id, 420, 620)
+      window.__motif.setTime(1500)
+    }
+  })
+  await sleep(600)
   await page.screenshot({ path: path.join(outDir, 'editor.png') })
 
   const layerId = await page.evaluate(() => window.__motif.selectByName('Title'))

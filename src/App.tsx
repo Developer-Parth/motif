@@ -26,7 +26,7 @@ import {
   undo,
   useEditor
 } from './state/store'
-import { editProject, selectAudioClip, selectLayer } from './state/store'
+import { editProject, selectAudioClip, selectLayer, updateAudioClip } from './state/store'
 import { demoProject } from './engine/defaults'
 import { baseValue, sampleChannel } from './engine/channel'
 import { loadAudioAsset, renderMix } from './audio/engine'
@@ -334,6 +334,7 @@ export function App() {
         }
       },
       setTime: (ms: number) => setTime(ms),
+      setAudioFades: (id: string, fadeIn: number, fadeOut: number) => updateAudioClip(id, { fadeIn, fadeOut }),
       selectByName: (name: string) => {
         const layer = getState().project.layers.find((l) => l.name === name)
         if (layer) selectLayer(layer.id)
