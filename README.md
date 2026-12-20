@@ -38,7 +38,7 @@ Measured in headless Chrome 159 on this machine, exporting the demo sequence at 
 
 ![Export result](docs/export-result.png)
 
-If `VideoEncoder` is missing, the app falls back to a real-time `MediaRecorder` capture and labels the result as a fallback. That path is written but not exercised in the verification run, because every browser tested here has WebCodecs.
+If `VideoEncoder` is missing, the app falls back to a real-time `MediaRecorder` capture and labels the result as a fallback. The verification run exercises that path too: it produced a 1920x1080 VP9 WebM of 100,968 bytes from a 1 s sequence.
 
 ## Timeline model
 
@@ -91,17 +91,17 @@ npm run build
 node scripts/verify.mjs   # needs Chrome at /usr/bin/google-chrome or CHROME_PATH
 ```
 
-`verify.mjs` drives the built app in headless Chrome and checks, in order: WebCodecs availability, an MP4 export (frame count, size, resolution), a WebM export, save to IndexedDB, edit-then-reload restoring the saved value, undo/redo of a property, keyframe add + undo, image import reaching the canvas (pixel sampled), and the imported asset surviving a page reload. It also writes `docs/editor.png`, `docs/easing.png`, `docs/export-result.png` and `docs/narrow.png`.
+`verify.mjs` drives the built app in headless Chrome and checks, in order: WebCodecs availability, an MP4 export (frame count, size, resolution), a WebM export, the MediaRecorder fallback path, save to IndexedDB, edit-then-reload restoring the saved value, undo/redo of a property, keyframe add + undo, image import reaching the canvas (pixel sampled), and the imported asset surviving a page reload. It also writes `docs/editor.png`, `docs/easing.png`, `docs/export-result.png` and `docs/narrow.png`.
 
-Latest run: **11 of 11 checks pass, 0 console errors**.
+Latest run: **12 of 12 checks pass, 0 console errors**.
 
 The same export was repeated against the deployed build at `https://motif-zeta-cyan.vercel.app/`: 60 frames, 185,586 bytes, H.264, 2.000 s, 348 ms render, no console errors.
 
 ## Limits, stated plainly
 
 - No audio track; export is video-only.
-- Text layers break lines only on `\n` — no automatic wrapping or rich text runs.
-- The MediaRecorder fallback is real-time and untested here.
+- Text wraps to the layer width and honours explicit newlines; there are no rich text runs, weights per span or per-character animation.
+- The MediaRecorder fallback runs in real time, so a 30 s piece takes 30 s and can drift a few frames long.
 - WebM duration metadata omits the final frame's duration (0.967 s read back for a 30-frame 30 fps clip); the MP4 is exact.
 - Desktop-first: below 820 px wide the editor shows a notice instead of a squeezed layout.
 - Single project per browser profile at a time; no collaboration or cloud sync.

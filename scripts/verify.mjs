@@ -59,6 +59,17 @@ async function main() {
   delete mp4.b64
   delete webm.b64
 
+  const fallback = await page.evaluate(() => window.__motif.exportFallbackTest())
+  fs.writeFileSync(path.join(outDir, 'motif-fallback.webm'), Buffer.from(fallback.b64, 'base64'))
+  checks.push(
+    check('MediaRecorder fallback writes a file', fallback.path === 'mediarecorder' && fallback.bytes > 5000, {
+      path: fallback.path,
+      bytes: fallback.bytes,
+      frames: fallback.frames
+    })
+  )
+  delete fallback.b64
+
   const savedAt = await page.evaluate(() => window.__motif.save())
   const projectId = await page.evaluate(() => window.__motif.project().id)
   const projects = await page.evaluate(() => window.__motif.projects())

@@ -37,13 +37,30 @@ function drawText(ctx: Ctx2D, state: ReturnType<typeof resolveScene>[number]): v
   if (!text) return
   const size = state.values.fontSize
   const lineHeight = size * text.lineHeight
-  const lines = text.value.split('\n')
   ctx.font = `${text.weight} ${size}px ${text.family}`
   ctx.textAlign = text.align
   ctx.textBaseline = 'middle'
   ctx.fillStyle = state.layer.color
   const spacing = (text.tracking / 1000) * size
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${spacing}px`
+  const maxWidth = Math.abs(state.values.width)
+  const lines: string[] = []
+  for (const paragraph of text.value.split('\n')) {
+    if (maxWidth <= 0 || paragraph.length === 0) {
+      lines.push(paragraph)
+      continue
+    }
+    let line = ''
+    for (const word of paragraph.split(' ')) {
+      const candidate = line ? `${line} ${word}` : word
+      if (!line || ctx.measureText(candidate).width <= maxWidth) line = candidate
+      else {
+        lines.push(line)
+        line = word
+      }
+    }
+    lines.push(line)
+  }
   const anchor = text.align === 'left' ? -state.values.width / 2 : text.align === 'right' ? state.values.width / 2 : 0
   const offset = ((lines.length - 1) * lineHeight) / 2
   lines.forEach((line, i) => {

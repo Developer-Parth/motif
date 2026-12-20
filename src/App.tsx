@@ -228,6 +228,37 @@ export function App() {
   useEffect(() => {
     const api = {
       project: () => getState().project,
+      exportFallbackTest: async () => {
+        const base = demoProject()
+        const project: Project = { ...base, duration: 1000 }
+        const result = await recordFallback(
+          project,
+          new Map(),
+          project.fps,
+          (ctx, time) => {
+            ctx.setTransform(1, 0, 0, 1, 0, 0)
+            renderFrame(ctx, project, time, { images: new Map() })
+          },
+          () => undefined
+        )
+        const buffer = await result.blob.arrayBuffer()
+        const bytes = new Uint8Array(buffer)
+        let binary = ''
+        const chunk = 0x8000
+        for (let i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode(...Array.from(bytes.subarray(i, i + chunk)))
+        }
+        return {
+          b64: btoa(binary),
+          bytes: result.bytes,
+          frames: result.frames,
+          width: result.width,
+          height: result.height,
+          format: result.format,
+          path: result.path,
+          renderMs: result.renderMs
+        }
+      },
       save: async () => {
         const at = await saveProject(getState().project)
         markSaved(at)
