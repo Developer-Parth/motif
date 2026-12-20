@@ -34,7 +34,11 @@ export function Stage() {
   const [scale, setScale] = useState(0.4)
   const [fps, setFps] = useState(0)
   const [frameIndex, setFrameIndex] = useState(0)
+  const [dropped, setDropped] = useState(0)
+  const [imageTick, setImageTick] = useState(0)
   const renderedRef = useRef(0)
+  const droppedRef = useRef(0)
+  const lastIndexRef = useRef(-1)
 
   useEffect(() => {
     let cancelled = false
@@ -50,7 +54,10 @@ export function Stage() {
           continue
         }
       }
-      if (!cancelled) imagesRef.current = map
+      if (!cancelled) {
+        imagesRef.current = map
+        setImageTick((tick) => tick + 1)
+      }
     }
     void load()
     return () => {
@@ -75,6 +82,8 @@ export function Stage() {
   useEffect(() => {
     if (!playing) {
       setFps(0)
+      setDropped(0)
+      lastIndexRef.current = -1
       return
     }
     let raf = 0
@@ -94,13 +103,22 @@ export function Stage() {
         }
       }
       setTime(next)
-      renderedRef.current += 1
+      const index = Math.floor((next / 1000) * current.project.fps)
+      if (index !== lastIndexRef.current) {
+        if (lastIndexRef.current >= 0 && index > lastIndexRef.current + 1) {
+          droppedRef.current += index - lastIndexRef.current - 1
+        }
+        lastIndexRef.current = index
+        renderedRef.current += 1
+      }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     const meter = window.setInterval(() => {
       setFps(renderedRef.current * 2)
+      setDropped(droppedRef.current)
       renderedRef.current = 0
+      droppedRef.current = 0
     }, 500)
     return () => {
       cancelAnimationFrame(raf)
@@ -140,6 +158,7 @@ export function Stage() {
           [-hw, hh]
         ].map(([x, y]) => ({ x: cx + m.a * x + m.c * y + m.e, y: cy + m.b * x + m.d * y + m.f }))
         ctx.save()
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
         ctx.strokeStyle = '#ff6a3d'
         ctx.lineWidth = 1 / scale
         ctx.setLineDash([5 / scale, 4 / scale])
@@ -153,7 +172,7 @@ export function Stage() {
         ctx.restore()
       }
     }
-  }, [project, time, selection.layerId, scale])
+  }, [project, time, selection.layerId, scale, imageTick])
 
   const toProject = useCallback(
     (clientX: number, clientY: number) => {
@@ -235,7 +254,10 @@ export function Stage() {
           frame <b>{String(frameIndex).padStart(3, '0')}</b> / {Math.round((project.duration / 1000) * project.fps)}
         </span>
         <span>
-          <b>{playing ? fps : 0}</b> fps
+          <b>{playing ? fps : 0}</b>/{project.fps} fps
+        </span>
+        <span>
+          dropped <b>{playing ? dropped : 0}</b>
         </span>
         <span>
           t <b>{(snapToFrame(time, project.fps) / 1000).toFixed(2)}</b> s

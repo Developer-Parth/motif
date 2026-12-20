@@ -10,12 +10,14 @@ import {
   deleteLayer,
   duplicateLayer,
   getState,
+  loadProject,
   markSaved,
   redo,
   removeKeyframe,
   resetToast,
   setExportStatus,
   setPlaying,
+  setProp,
   setSnap,
   setTime,
   setZoom,
@@ -26,12 +28,13 @@ import {
 } from './state/store'
 import { editProject, selectLayer } from './state/store'
 import { demoProject } from './engine/defaults'
+import { baseValue, sampleChannel } from './engine/channel'
 import type { Project, PropId } from './engine/types'
 import { clamp, snapToFrame } from './engine/time'
 import { exportProject, probeCapabilities, recordFallback } from './export/client'
 import type { Capabilities } from './export/client'
 import type { ExportSettings } from './export/protocol'
-import { putAsset, readAssets, saveProject } from './persist/db'
+import { listProjects, putAsset, readAssets, readProject, saveProject } from './persist/db'
 import { uid } from './engine/channel'
 import { renderFrame } from './engine/render'
 
@@ -119,6 +122,14 @@ export function App() {
     const at = await saveProject(getState().project)
     markSaved(at)
   }, [])
+
+  useEffect(() => {
+    if (state.savedAt !== null || state.dirty) return
+    const id = window.setTimeout(() => {
+      void saveNow()
+    }, 1400)
+    return () => window.clearTimeout(id)
+  }, [state.savedAt, state.dirty, saveNow])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -217,6 +228,49 @@ export function App() {
   useEffect(() => {
     const api = {
       project: () => getState().project,
+      save: async () => {
+        const at = await saveProject(getState().project)
+        markSaved(at)
+        return at
+      },
+      projects: () => listProjects(),
+      open: async (id: string) => {
+        const project = await readProject(id)
+        if (!project) return null
+        loadProject(project)
+        return {
+          name: project.name,
+          layers: project.layers.length,
+          keyframes: project.layers.reduce(
+            (sum, layer) =>
+              sum + Object.values(layer.channels).reduce((n, channel) => n + (channel?.keyframes.length ?? 0), 0),
+            0
+          )
+        }
+      },
+      setTime: (ms: number) => setTime(ms),
+      selectByName: (name: string) => {
+        const layer = getState().project.layers.find((l) => l.name === name)
+        if (layer) selectLayer(layer.id)
+        return layer?.id ?? null
+      },
+      setProp: (layerId: string, prop: PropId, value: number) => setProp(layerId, prop, value),
+      readProp: (layerId: string, prop: PropId) => {
+        const layer = getState().project.layers.find((l) => l.id === layerId)
+        if (!layer) return null
+        const t = snapToFrame(getState().time, getState().project.fps)
+        return sampleChannel(layer.channels[prop], baseValue(layer, prop), t)
+      },
+      history: () => ({ past: getState().past.length, future: getState().future.length }),
+      undo: () => undo(),
+      redo: () => redo(),
+      toggleKeyframe: (layerId: string, prop: PropId) => toggleKeyframe(layerId, prop),
+      keyframeCount: () =>
+        getState().project.layers.reduce(
+          (sum, layer) =>
+            sum + Object.values(layer.channels).reduce((n, channel) => n + (channel?.keyframes.length ?? 0), 0),
+          0
+        ),
       exportTest: async (options: {
         width?: number
         height?: number
@@ -317,6 +371,10 @@ export function App() {
       />
       <ProjectsDialog open={projectsOpen} onClose={() => setProjectsOpen(false)} />
       {state.toast ? <div className="toast">{state.toast}</div> : null}
+      <div className="narrow-notice">
+        Motif is a desktop editor: the timeline and inspector need about 1280px. Open it on a wider screen to
+        animate and export.
+      </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onFile(event)} />
     </div>
   )
