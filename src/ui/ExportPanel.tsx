@@ -21,6 +21,7 @@ export function ExportPanel({ open, capabilities, onClose, onRender }: Props) {
   const state = useEditor()
   const { project, exportStatus } = state
   const [format, setFormat] = useState<ExportFormat>('mp4')
+  const [aacAvailable, setAacAvailable] = useState<boolean | null>(null)
   const [scale, setScale] = useState(1)
   const [bitrate, setBitrate] = useState(10_000_000)
 
@@ -28,6 +29,26 @@ export function ExportPanel({ open, capabilities, onClose, onRender }: Props) {
     if (!open) return
     if (capabilities && !capabilities.avc && capabilities.vp9) setFormat('webm')
   }, [open, capabilities])
+
+  useEffect(() => {
+    if (!open || typeof AudioEncoder === 'undefined') return
+    let cancelled = false
+    void AudioEncoder.isConfigSupported({
+      codec: 'mp4a.40.2',
+      sampleRate: 48000,
+      numberOfChannels: 2,
+      bitrate: 128000
+    })
+      .then((result) => {
+        if (!cancelled) setAacAvailable(Boolean(result.supported))
+      })
+      .catch(() => {
+        if (!cancelled) setAacAvailable(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -77,6 +98,12 @@ export function ExportPanel({ open, capabilities, onClose, onRender }: Props) {
             <div className="stat">
               <div className="stat-label">Audio clips</div>
               <div className="stat-value">{(project.audio ?? []).length}</div>
+            </div>
+            <div className="stat">
+              <div className="stat-label">Audio codec</div>
+              <div className="stat-value">
+                {format === 'webm' ? 'Opus' : aacAvailable === null ? 'AAC' : aacAvailable ? 'AAC' : 'Opus (WebM)'}
+              </div>
             </div>
           </div>
 

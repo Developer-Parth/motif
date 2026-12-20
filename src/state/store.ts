@@ -10,7 +10,7 @@ import {
   upsertKeyframe,
   uid
 } from '../engine/channel'
-import { BEZIER_OUT, demoProject, layerDefaults, textContent } from '../engine/defaults'
+import { BEZIER_OUT, demoProject, emptyProject, layerDefaults, textContent } from '../engine/defaults'
 import { clamp, snapToFrame } from '../engine/time'
 
 export interface Selection {
@@ -432,6 +432,10 @@ export function loadProject(project: Project): void {
     exportStatus: { ...emptyExport },
     dirty: false
   })
+}
+
+export function newProject(): void {
+  loadProject(emptyProject())
 }
 
 export function setExportStatus(patch: Partial<ExportStatus>): void {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { deleteProject, listProjects, readProject, saveProject } from '../persist/db'
 import type { ProjectSummary } from '../persist/db'
-import { loadProject, useEditor } from '../state/store'
+import { loadProject, newProject, useEditor } from '../state/store'
 import { IconClose } from './icons'
 
 interface Props {
@@ -102,6 +102,15 @@ export function ProjectsDialog({ open, onClose }: Props) {
             }}
           >
             Save now
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              newProject()
+              onClose()
+            }}
+          >
+            New sequence
           </button>
           <span className="spacer" />
           <button className="btn btn-quiet" onClick={onClose}>
