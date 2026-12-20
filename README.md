@@ -8,7 +8,7 @@ A motion-design editor that runs in a browser tab and exports a real video file.
 
 [![ci](https://github.com/Developer-Parth/motif/actions/workflows/ci.yml/badge.svg)](https://github.com/Developer-Parth/motif/actions/workflows/ci.yml)
 
-A 29 second demo, recorded from the deployed app: [docs/demo.mp4](docs/demo.mp4)
+A 30 second demo, recorded from the deployed app: [docs/demo.mp4](docs/demo.mp4). It opens Projects, plays the sequence, drags a bezier handle, adds an audio track with fades, exports, and plays the finished file back.
 
 ## What it is
 

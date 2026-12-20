@@ -77,7 +77,26 @@ async function main() {
   }
 
   await caption('A motion design engine that runs in the browser')
-  await sleep(2600)
+  await sleep(2200)
+  const projectsButton = await page.evaluate(() => {
+    const button = [...document.querySelectorAll('.topbar .btn')].find((b) => b.textContent.trim() === 'Projects')
+    const rect = button.getBoundingClientRect()
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  })
+  await moveTo(projectsButton.x, projectsButton.y)
+  await page.mouse.click(projectsButton.x, projectsButton.y)
+  await sleep(1900)
+  const closeProjects = await page.evaluate(() => {
+    const button = [...document.querySelectorAll('.modal-foot .btn')].find((b) => b.textContent.trim() === 'Close')
+    if (!button) return null
+    const rect = button.getBoundingClientRect()
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  })
+  if (closeProjects) {
+    await moveTo(closeProjects.x, closeProjects.y, 10)
+    await page.mouse.click(closeProjects.x, closeProjects.y)
+    await sleep(500)
+  }
   await caption('Layers, keyframes, and bezier curves you can drag')
   await page.evaluate(() => window.__motif.setTime(1500))
   await sleep(700)
